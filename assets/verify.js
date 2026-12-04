@@ -1,202 +1,246 @@
-/* verify.js — the certificate of authenticity and its verification.
-   A certificate is accepted only if (1) its signature is valid, (2) the
-   signing key is one the artist publishes in keys.json and has not been
-   revoked, and (3) it is the current revision on record for that work. */
+/* verify.js: un certificado (?c=código), o el registro público de obras. */
 (async function () {
   "use strict";
-  const N = window.NTRN, h = N.h, SITE = N.SITE;
-  N.mountChrome("verify");
+  const { h, clear, $, sb } = G;
+  const s = await G.mountChrome("verify");
+  const root = $("result");
+  const code = G.param("c");
+  const workId = G.param("id");
+  const publicBase = /^https:\/\//.test(s.site_url || "") ? s.site_url : G.siteBase();
 
-  const out = document.getElementById("result");
-  const show = (...nodes) => N.clear(out).append(...nodes);
-  const message = (kind, title, detail) =>
-    h("div", { class: "verdict " + kind, role: "status" }, h("strong", null, title), h("p", null, detail));
-
-  let catalog = null, keys = null;
-  try {
-    [catalog, keys] = await Promise.all([N.loadCatalog(), N.loadKeys()]);
-  } catch (e) {
-    show(message("bad", "The registry could not be loaded",
-      "Certificates cannot be checked right now. Please try again later."));
-    return;
-  }
-  const published = (id) => catalog.works.find((w) => w.certificate && w.certificate.id === id) || null;
-
-  /* Compares each published photograph with the SHA-256 recorded in the
-     signed certificate. Returns "ok", "mismatch", "unavailable" or "none". */
-  async function checkImages(cert) {
-    const list = Array.isArray(cert.images) ? cert.images : [];
-    if (!list.length) return "none";
-    let result = "ok";
-    for (const img of list) {
-      const src = N.safePath(img.src);
-      if (!src) return "mismatch";
-      try {
-        const res = await fetch(src, { cache: "no-store" });
-        if (!res.ok) { result = "unavailable"; continue; }
-        if (await N.sha256Hex(await res.arrayBuffer()) !== img.sha256) return "mismatch";
-      } catch (e) { result = "unavailable"; }
-    }
-    return result;
-  }
-
-  const INVALID = {
-    "malformed": "This file is not a certificate issued from this site.",
-    "unknown-key": "It was not signed with a key published by the artist.",
-    "bad-signature": "Its contents do not match the signature. The certificate has been altered or forged.",
-    "revoked-key": "It was signed with a key the artist has revoked. Ask the artist for a re-issued certificate.",
+  const REASONS = {
+    "unknown-key": "La llave que lo firmó no pertenece al artista.",
+    "bad-signature": "La firma no corresponde al contenido: el certificado fue alterado.",
+    "revoked-key": "La llave con que se firmó fue revocada por el artista.",
+    malformed: "El certificado está incompleto o dañado.",
   };
 
-  async function evaluate(record, fromFile) {
-    show(h("p", { class: "note" }, "Verifying…"));
-    const r = await N.verifyRecord(record, keys);
-    const claimedId = record && record.certificate && typeof record.certificate.id === "string"
-      ? record.certificate.id : "";
+  if (code) return showCertificate(code);
+  if (workId) {
+    const r = await sb.from("certificates").select("code").eq("work_id", workId).order("revision", { ascending: false }).limit(1).maybeSingle();
+    if (r.data) return location.replace("verify.html?c=" + r.data.code);
+    return notFound("Esta obra no tiene un certificado publicado.");
+  }
+  return showRegistry();
 
-    if (r.state === "unsupported") {
-      return show(message("warn", "This browser cannot verify signatures",
-        "Open this page in a current version of Chrome, Edge, Firefox or Safari."));
-    }
-    if (r.state === "invalid") {
-      return show(message("bad", "Not valid",
-        (claimedId ? "Certificate presented for " + claimedId + ". " : "") + INVALID[r.code] +
-        " Do not rely on it. Contact the artist if in doubt."));
-    }
+  function notFound(text) {
+    G.fill(root, 
+      h("div", { class: "verdict bad" }, h("strong", null, "No encontrado"), text || "No hay ningún certificado con ese código en el registro."),
+      h("p", null, h("a", { href: "verify.html" }, "Ir al registro")));
+  }
 
-    const cert = record.certificate;
-    const current = published(cert.id);
+  /* ---------- un certificado ---------- */
+
+  async function showCertificate(code) {
+    if (!/^[a-f0-9]{16}$/.test(code)) return notFound();
+    const cr = await sb.from("certificates").select("*").eq("code", code).maybeSingle();
+    if (!cr.data) return notFound();
+    const cert = cr.data;
+    const c = cert.record.certificate;
+    document.title = "Certificado · " + c.title;
+
+    const [revs, work, events, keys] = await Promise.all([
+      sb.from("certificates").select("code, revision, issued_on, holder_label").eq("work_id", cert.work_id).order("revision"),
+      sb.from("works").select("id, title, status, holder_label").eq("id", cert.work_id).maybeSingle(),
+      sb.from("ownership_events").select("happened_on, event, kind").eq("work_id", cert.work_id).order("happened_on").order("id"),
+      G.keys(),
+    ]);
+    const revisions = revs.data || [];
+    const latest = revisions[revisions.length - 1] || cert;
+    const superseded = cert.revision < latest.revision;
+    const v = await G.verifyRecord(cert.record, keys);
+    const fpOk = (await G.fingerprint(cert.record)) === cert.fingerprint;
+    const currentHolder = work.data ? (work.data.holder_label || s.artist_name) : c.holder;
+
     let verdict;
-
-    if (!current) {
-      verdict = ["warn", "Signed by the artist, but not in the registry",
-        "The signature is genuine, but this work is not listed in the artist's current registry. Contact the artist to confirm its status."];
-    } else if (await N.certHash(current.certificate) !== await N.certHash(cert)) {
-      const older = Number(cert.revision) < Number(current.certificate.revision);
-      verdict = older
-        ? ["warn", "Authentic, but superseded",
-            "This is revision " + cert.revision + ". The artist has since issued revision " +
-            current.certificate.revision + ", which replaces it. The current certificate is shown in the registry."]
-        : ["warn", "Signed by the artist, but not the certificate on record",
-            "The signature is genuine, but it differs from the certificate currently in the registry. Contact the artist."];
+    if (v.state === "unsupported") {
+      verdict = h("div", { class: "verdict warn" }, h("strong", null, "No se pudo comprobar en este navegador"),
+        "Tu navegador no puede verificar firmas Ed25519. Ábrelo en una versión reciente de Chrome, Edge, Firefox o Safari.");
+    } else if (v.state !== "valid" || !fpOk) {
+      verdict = h("div", { class: "verdict bad" }, h("strong", null, "Certificado no válido"),
+        !fpOk ? "La huella no coincide con el registro: el certificado fue modificado." : REASONS[v.code] || "La firma no es válida.");
+    } else if (superseded) {
+      verdict = h("div", { class: "verdict warn" }, h("strong", null, "Auténtico, pero reemplazado"),
+        "Este certificado fue firmado por el artista, pero existe una revisión más reciente (" + latest.revision + "). ",
+        h("a", { href: "verify.html?c=" + latest.code }, "Ver el certificado vigente"), ".");
     } else {
-      const photos = await checkImages(cert);
-      verdict = photos === "mismatch"
-        ? ["warn", "Signature valid, photograph changed",
-            "The certificate is genuine, but a photograph published on this site no longer matches the one that was certified. Contact the artist."]
-        : ["ok", "Authentic",
-            "Signed by " + (cert.artist || "the artist") + " and current in the artist's registry." +
-            (photos === "ok" ? " The published photographs match the ones certified." : "") +
-            (photos === "unavailable" ? " The photographs could not be checked just now." : "")];
+      verdict = h("div", { class: "verdict ok" }, h("strong", null, "Certificado auténtico y vigente"),
+        "Firmado digitalmente por ", c.artist, ". La obra pertenece hoy a ", currentHolder, ".");
     }
 
-    const superseded = verdict[1] === "Authentic, but superseded";
-    show(await sheet(record, r.key, verdict, superseded ? current : null));
-    if (!fromFile) document.title = (cert.title || cert.id) + " — Certificate of authenticity";
-  }
+    /* fotografías: cada una se compara con la huella registrada */
+    const photos = h("div", { class: "previews" }, (c.images || []).map((img) => {
+      const src = G.photoUrl(img.src);
+      const state = h("span", { class: "fine block" }, "comprobando…");
+      if (src) {
+        fetch(src, { cache: "no-store" }).then((r) => r.ok ? r.blob() : Promise.reject())
+          .then(G.sha256Hex).then((x) => {
+            state.textContent = x === img.sha256 ? "✓ coincide con el registro" : "✗ no coincide";
+            state.classList.toggle("bad", x !== img.sha256);
+          }).catch(() => { state.textContent = "no disponible"; });
+      }
+      return h("figure", null, src ? h("img", { src, alt: G.PHOTO_LABEL[img.kind] || "" }) : null,
+        h("figcaption", { class: "fine" }, G.PHOTO_LABEL[img.kind] || img.kind, state));
+    }));
 
-  async function sheet(record, key, verdict, newer) {
-    const c = record.certificate;
-    const src = N.safePath(c.images && c.images[0] && c.images[0].src);
-    const hash = await N.certHash(c);
-    const print = await N.keyFingerprint(record.signature.publicKey);
-    const url = N.siteUrl() + "verify.html?id=" + encodeURIComponent(c.id);
-
-    const facts = [
-      ["Artist", c.artist], ["Title", c.title], ["Year", c.year], ["Medium", c.medium],
-      ["Dimensions", c.dimensions], ["Edition", c.edition], ["Work ID", c.id],
-    ].filter(([, v]) => v);
-
-    const download = () => {
-      const blob = new Blob([JSON.stringify({ certificate: c, signature: record.signature }, null, 2) + "\n"],
-        { type: "application/json" });
-      const a = h("a", { href: URL.createObjectURL(blob), download: c.id + "-certificate-r" + c.revision + ".json" });
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    };
-
-    return h("article", { class: "certificate" },
-      h("div", { class: "verdict " + verdict[0], role: "status" },
-        h("strong", null, verdict[1]),
-        h("p", null, verdict[2],
-          newer ? [" ", h("a", { href: "verify.html?id=" + encodeURIComponent(c.id) }, "View the current certificate")] : null),
-        h("p", { class: "print-only" }, "Checked on " + N.formatDate(N.today()) + ".")),
-
-      h("header", { class: "cert-head" },
-        h("p", { class: "label" }, "Certificate of Authenticity"),
-        h("h1", null, h("em", null, c.title || "Untitled"), c.year ? ", " + c.year : ""),
-        h("p", { class: "cert-artist" }, c.artist || "")),
-
-      h("div", { class: "cert-body" },
-        src ? h("figure", null, h("img", { src, alt: c.title || "" })) : null,
-        h("dl", { class: "facts" }, facts.map(([k, v]) => [h("dt", null, k), h("dd", null, String(v))]))),
-
-      c.description ? h("p", { class: "description" }, c.description) : null,
-
-      Array.isArray(c.provenance) && c.provenance.length
-        ? h("section", null,
-            h("h2", { class: "label" }, "Provenance"),
-            h("ol", { class: "provenance" }, c.provenance.map((p) =>
-              h("li", null, h("time", null, N.formatDate(p.date)), h("span", null, p.event)))))
-        : null,
-
-      h("section", null,
-        h("h2", { class: "label" }, "Signature"),
+    /* versión digital: el propietario puede comprobar su archivo */
+    let digital = null;
+    if (c.digital) {
+      const out = h("p", { class: "fine", "aria-live": "polite" });
+      const file = h("input", { type: "file", onchange: async () => {
+        if (!file.files[0]) return;
+        out.textContent = "Calculando…";
+        const x = await G.sha256Hex(file.files[0]);
+        out.textContent = x === c.digital.sha256 ? "✓ Este archivo es la versión digital certificada." : "✗ Este archivo no es el certificado.";
+      } });
+      digital = h("section", null, h("h2", { class: "label" }, "Versión digital"),
         h("dl", { class: "facts mono" },
-          h("dt", null, "Issued"), h("dd", null, N.formatDate(c.issued) + " · revision " + c.revision),
-          h("dt", null, "Certificate"), h("dd", null, N.shortPrint(hash)),
-          h("dt", null, "Artist's key"), h("dd", null, N.shortPrint(print) +
-            (key && key.status === "retired" ? " (earlier key)" : "")),
-          h("dt", null, "Method"), h("dd", null, "Ed25519 digital signature"),
-          h("dt", null, "Verify at"), h("dd", null, url))),
+          h("dt", null, "Archivo"), h("dd", null, c.digital.name),
+          h("dt", null, "Tamaño"), h("dd", null, G.fileSize(c.digital.bytes)),
+          h("dt", null, "SHA-256"), h("dd", null, c.digital.sha256)),
+        h("label", { class: "field no-print" }, h("span", null, "Comprobar un archivo (no se sube: se revisa en tu navegador)"), file), out);
+    }
 
-      h("p", { class: "fine" },
-        "This certificate is a digitally signed record issued by " + (c.artist || "the artist") +
-        ". It cannot be altered without invalidating the signature. When the work changes hands, the artist " +
-        "issues a new revision; only the latest revision in the registry is current."),
+    /* sello en Bitcoin */
+    const chain = h("div", { "aria-live": "polite" });
+    function renderChain(st) {
+      const proof = st.ots_proof;
+      G.fill(chain, 
+        st.ots_status === "confirmed"
+          ? h("p", null, "Registrado en Bitcoin en el bloque ",
+              h("a", { href: "https://mempool.space/block/" + st.ots_block, target: "_blank", rel: "noopener" }, String(st.ots_block)),
+              st.ots_block_time ? " (" + G.formatDate(st.ots_block_time) + ")" : "", ". Desde ese momento nadie puede cambiar este certificado sin que se note.")
+          : st.ots_status === "pending"
+            ? h("p", null, "La huella ya está en los calendarios públicos de OpenTimestamps. Quedará grabada en un bloque de Bitcoin en unas horas.")
+            : h("p", { class: "note" }, "El sello en Bitcoin todavía no se ha hecho."),
+        h("div", { class: "actions no-print" },
+          h("button", { type: "button", class: "btn secondary", onclick: () =>
+            G.download(`certificado-${c.id}-r${c.revision}.json`, new Blob([G.recordFileText(cert.record)], { type: "application/json" })) },
+            "Descargar archivo del certificado"),
+          proof ? h("button", { type: "button", class: "btn secondary", onclick: () =>
+            G.download(`certificado-${c.id}-r${c.revision}.json.ots`, new Blob([G.b64ToBytes(proof)], { type: "application/octet-stream" })) },
+            "Descargar prueba .ots") : null),
+        proof ? h("p", { class: "fine no-print" }, "Para comprobarlo sin depender de este sitio, abre ",
+          h("a", { href: "https://opentimestamps.org", target: "_blank", rel: "noopener" }, "opentimestamps.org"),
+          " y arrastra los dos archivos.") : null);
+    }
+    renderChain(cert);
+    if (cert.ots_status === "pending") {
+      G.call("certificates", { action: "ots_upgrade", code: cert.code }).then(renderChain).catch(() => {});
+    }
 
+    const qrUrl = G.verifyUrl(cert.code, publicBase);
+    const img = (c.images || []).find((i) => i.kind === "front") || (c.images || [])[0];
+    const facts = [
+      ["Artista", c.artist], ["Año", c.year], ["Técnica", c.medium], ["Medidas", c.dimensions],
+      ["Edición", c.edition], ["Referencia", c.id], ["Poseedor", c.holder], ["Emitido", G.formatDate(c.issued)],
+      ["Revisión", String(c.revision)],
+    ].filter(([, x]) => x);
+
+    G.fill(root, 
+      h("article", { class: "certificate" },
+        verdict,
+        h("header", { class: "cert-head" },
+          h("p", { class: "label" }, "Certificado de autenticidad"),
+          h("h1", null, h("em", null, c.title), c.year ? ", " + c.year : ""),
+          h("p", { class: "cert-artist" }, c.artist)),
+        h("div", { class: "cert-body" },
+          h("figure", null, img && G.photoUrl(img.src) ? h("img", { src: G.photoUrl(img.src), alt: c.title }) : null),
+          h("dl", { class: "facts" }, facts.map(([k, x]) => [h("dt", null, k), h("dd", null, x)]))),
+        c.description ? h("p", { class: "description" }, c.description) : null,
+        h("section", null, h("h2", { class: "label" }, "Fotografías registradas de la pieza física"), photos),
+        digital,
+        h("section", null, h("h2", { class: "label" }, "Historia de propiedad al emitirse"),
+          (c.provenance || []).length
+            ? h("ol", { class: "provenance" }, c.provenance.map((p) => h("li", null, h("time", null, G.formatDate(p.date)), h("span", null, p.event))))
+            : h("p", { class: "note" }, "Sin registros.")),
+        h("section", null, h("h2", { class: "label" }, "Sello en Bitcoin"), chain),
+        h("section", { class: "cert-seal" },
+          h("div", null,
+            h("h2", { class: "label" }, "Datos para verificar"),
+            h("dl", { class: "facts mono" },
+              h("dt", null, "Código"), h("dd", null, cert.code),
+              h("dt", null, "Huella"), h("dd", null, cert.fingerprint),
+              h("dt", null, "Llave"), h("dd", null, G.shortPrint(v.key ? v.key.fingerprint : "")),
+              h("dt", null, "Firma"), h("dd", null, "Ed25519"),
+              c.supersedes ? [h("dt", null, "Reemplaza a"), h("dd", null, G.shortPrint(c.supersedes))] : null)),
+          h("figure", { class: "qr" }, G.qrSvg(qrUrl, 150), h("figcaption", { class: "fine" }, "Escanea para verificar"))),
+        h("p", { class: "fine" }, "Este documento es válido mientras la verificación en ", publicBase.replace(/^https:\/\//, ""),
+          " lo muestre como vigente. Al cambiar de dueño se emite una nueva revisión y esta queda reemplazada.")),
       h("div", { class: "actions no-print" },
-        h("button", { type: "button", class: "btn", onclick: () => window.print() }, "Print or save as PDF"),
-        h("button", { type: "button", class: "btn secondary", onclick: download }, "Download certificate file"),
-        published(c.id) ? h("a", { class: "btn secondary", href: "work.html?id=" + encodeURIComponent(c.id) }, "View the work") : null)
-    );
+        h("button", { type: "button", class: "btn", onclick: () => print() }, "Imprimir"),
+        h("button", { type: "button", class: "btn secondary", onclick: () => G.download(`qr-${c.id}.svg`, G.qrSvgBlob(qrUrl)) }, "Descargar QR (SVG)"),
+        h("button", { type: "button", class: "btn secondary", onclick: async () => G.download(`qr-${c.id}.png`, await G.qrPngBlob(qrUrl)) }, "Descargar QR (PNG)")),
+      h("section", { class: "verify-tools no-print" },
+        h("h2", { class: "label" }, "Trazabilidad de la obra"),
+        h("dl", { class: "facts" },
+          h("dt", null, "Poseedor actual"), h("dd", null, currentHolder),
+          h("dt", null, "Estado"), h("dd", null, work.data ? G.WORK_STATUS[work.data.status] : "")),
+        h("h3", null, "Historia de propiedad"),
+        (events.data || []).length
+          ? h("ol", { class: "provenance" }, events.data.map((e) => h("li", null, h("time", null, G.formatDate(e.happened_on)), h("span", null, e.event))))
+          : h("p", { class: "note" }, "Sin registros."),
+        h("h3", null, "Certificados emitidos"),
+        h("ol", { class: "provenance" }, revisions.map((r) => h("li", null,
+          h("time", null, G.formatDate(r.issued_on)),
+          h("span", null, "Revisión " + r.revision + " · a nombre de " + r.holder_label + " · ",
+            r.code === cert.code ? h("strong", null, "este certificado") : h("a", { href: "verify.html?c=" + r.code }, "ver"),
+            r.revision === latest.revision ? " (vigente)" : ""))))));
   }
 
-  /* Look up by ID */
-  document.getElementById("lookup").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const v = document.getElementById("lookup-id").value.trim().toUpperCase();
-    if (v) location.href = "verify.html?id=" + encodeURIComponent(v);
-  });
+  /* ---------- registro público ---------- */
 
-  /* Check a file */
-  document.getElementById("file").addEventListener("change", async (e) => {
-    const f = e.target.files[0];
+  async function showRegistry() {
+    const q = h("input", { placeholder: "Código del certificado o referencia de la obra", autocomplete: "off" });
+    const fileOut = h("div", { "aria-live": "polite" });
+    const file = h("input", { type: "file", accept: ".json,application/json", onchange: () => checkFile(file.files[0], fileOut) });
+    const table = h("div", null, h("p", { class: "note" }, "Cargando registro…"));
+    G.fill(root, 
+      h("h1", { class: "page-title" }, "Registro de obras"),
+      h("p", { class: "lead" }, "Cada obra tiene un certificado firmado digitalmente por ", s.artist_name || "el artista",
+        " y sellado en Bitcoin. Aquí se puede comprobar quién la posee hoy y toda su historia, sin datos personales."),
+      h("form", { class: "row", onsubmit: (e) => {
+        e.preventDefault();
+        const v = q.value.trim();
+        if (/^[a-f0-9]{16}$/i.test(v)) location.href = "verify.html?c=" + v.toLowerCase();
+        else if (v) location.href = "verify.html?id=" + encodeURIComponent(v.toUpperCase());
+      } }, h("label", { class: "field grow" }, h("span", null, "Buscar"), q), h("button", { class: "btn", type: "submit" }, "Verificar")),
+      h("details", { class: "tool-box" }, h("summary", null, "Verificar un archivo de certificado (.json)"),
+        h("label", { class: "field" }, h("span", null, "El archivo se revisa en tu navegador; no se sube."), file), fileOut),
+      h("section", { class: "verify-tools" }, h("h2", { class: "label" }, "Obras certificadas"), table));
+
+    const r = await sb.rpc("public_registry");
+    const rows = r.data || [];
+    G.fill(table, rows.length
+      ? h("table", { class: "table" },
+          h("thead", null, h("tr", null, ["Obra", "Poseedor actual", "Certificado", "Bitcoin"].map((t) => h("th", null, t)))),
+          h("tbody", null, rows.map((w) => h("tr", null,
+            h("td", null, h("a", { href: "work.html?id=" + encodeURIComponent(w.work_id) }, h("em", null, w.title)), w.year ? ", " + w.year : "", h("span", { class: "fine block" }, w.work_id)),
+            h("td", null, w.holder_label),
+            h("td", null, h("a", { href: "verify.html?c=" + w.code }, "Revisión " + w.revision), h("span", { class: "fine block" }, G.formatDate(w.issued_on))),
+            h("td", null, w.ots_status === "confirmed" ? "Bloque " + w.ots_block : w.ots_status === "pending" ? "En proceso" : "—")))))
+      : h("p", { class: "note" }, "Todavía no hay obras certificadas."));
+  }
+
+  async function checkFile(f, out) {
+    clear(out);
     if (!f) return;
     let record;
-    try { record = JSON.parse(await f.text()); }
-    catch (err) {
-      return show(message("bad", "Not valid", "This file could not be read as a certificate."));
+    try { record = JSON.parse(await f.text()); } catch (e) {
+      G.add(out, h("div", { class: "verdict bad" }, h("strong", null, "Archivo no válido"), "No es un archivo de certificado."));
+      return;
     }
-    await evaluate(record, true);
-    out.scrollIntoView({ block: "start" });
-  });
-
-  const id = new URLSearchParams(location.search).get("id");
-  if (id) {
-    const rec = published(id);
-    if (!rec) {
-      show(message("bad", "No certificate on record",
-        "There is no work with the ID " + id + " in the artist's registry. Check the ID, or contact the artist."));
-    } else {
-      await evaluate(rec, false);
+    const v = await G.verifyRecord(record, await G.keys());
+    if (v.state !== "valid") {
+      G.add(out, h("div", { class: "verdict bad" }, h("strong", null, "Certificado no válido"), REASONS[v.code] || "La firma no es válida."));
+      return;
     }
-  } else {
-    show(
-      h("header", { class: "cert-head" },
-        h("p", { class: "label" }, "Certificate of Authenticity"),
-        h("h1", null, "Verify a certificate")),
-      h("p", { class: "lead" },
-        "Every work by " + (SITE.artist || "the artist") + " is issued with a digitally signed certificate. " +
-        "Enter the work ID printed on the certificate, or open the certificate file, to confirm it is genuine and current."));
+    const fp = await G.fingerprint(record);
+    const found = (await sb.from("certificates").select("code").eq("fingerprint", fp).maybeSingle()).data;
+    G.add(out, found
+      ? h("div", { class: "verdict ok" }, h("strong", null, "Firma válida"), "Este archivo es un certificado del registro. ",
+          h("a", { href: "verify.html?c=" + found.code }, "Ver su estado"), ".")
+      : h("div", { class: "verdict warn" }, h("strong", null, "Firma válida, pero no está en el registro"),
+          "Lo firmó el artista, pero no corresponde a ningún certificado publicado."));
   }
 })();

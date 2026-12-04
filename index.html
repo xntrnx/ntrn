@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="referrer" content="no-referrer">
-<title>Works</title>
-<meta name="description" content="Original works, each issued with a digitally signed certificate of authenticity.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://gbaksxnabigpiymnrvzs.supabase.co wss://gbaksxnabigpiymnrvzs.supabase.co; img-src 'self' blob: data: https://gbaksxnabigpiymnrvzs.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="stylesheet" href="assets/site.css">
+<title>Obras</title>
+<meta name="description" content="Obra original, cada pieza con certificado de autenticidad firmado digitalmente y sellado en Bitcoin.">
 </head>
 <body>
 <header class="site-header" id="site-header"></header>
@@ -16,18 +16,18 @@
   <section class="intro" id="intro"></section>
 
   <div class="works-head">
-    <h2 class="label" id="works-count">Works</h2>
-    <div class="filter" id="filter" role="group" aria-label="Filter works" hidden>
-      <button type="button" data-filter="all" aria-pressed="true">All</button>
-      <button type="button" data-filter="available" aria-pressed="false">Available</button>
+    <h2 class="label" id="works-count">Obras</h2>
+    <div class="filter" id="filter" role="group" aria-label="Filtrar obras" hidden>
+      <button type="button" data-filter="all" aria-pressed="true">Todas</button>
+      <button type="button" data-filter="available" aria-pressed="false">Disponibles</button>
     </div>
   </div>
 
-  <section class="grid" id="grid" aria-live="polite"></section>
-  <noscript><p class="note">This gallery needs JavaScript to load the works.</p></noscript>
+  <section class="grid" id="grid" aria-live="polite"><p class="note">Cargando…</p></section>
+  <noscript><p class="note">Esta galería necesita JavaScript para mostrar las obras.</p></noscript>
 
   <section class="contact" id="contact">
-    <h2 class="label">Contact</h2>
+    <h2 class="label">Contacto</h2>
     <div id="contact-body"></div>
   </section>
 </main>
@@ -35,6 +35,7 @@
 <footer class="site-footer" id="site-footer"></footer>
 
 <script src="config.js"></script>
+<script src="assets/vendor/supabase.js"></script>
 <script src="assets/core.js"></script>
 <script src="assets/gallery.js"></script>
 </body>
