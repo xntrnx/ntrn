@@ -1,202 +1,309 @@
-# Gallery with signed certificates of authenticity
+# Galería con certificados de autenticidad
 
-A static gallery site for one artist. Each work has a page, a price or status, and a
-digitally signed certificate of authenticity that anyone can verify in their browser.
+Sitio de un solo artista para mostrar y vender obra original. Cada obra tiene su
+página, su precio y un certificado de autenticidad firmado digitalmente, con un
+código QR único y un sello en la cadena de bloques de Bitcoin. Cualquiera puede
+comprobarlo en su navegador.
 
-There is no server, database, account system or checkout. To buy a work, a collector
-presses **Inquire**, which opens an email to the artist. The sale itself (payment,
-shipping, invoice) happens between the two of you.
+- Los compradores se registran, guardan una dirección de envío en México
+  (validada con el código postal) y pagan con Stripe.
+- Al confirmarse el pago, el sitio genera sola la guía de envío (Estafeta, por
+  medio de Envia.com) y registra la venta.
+- Cada comprador ve sus compras, el seguimiento del envío, sus obras y sus
+  certificados en **Mi cuenta**.
+- El registro de propiedad (quién compró cada obra y a nombre de quién está su
+  certificado) se guarda en la base de datos y se puede consultar en **Registro**.
+- El administrador sube obras, fotografías y versiones digitales, firma
+  certificados y lleva los pedidos desde un panel en el mismo sitio.
 
-Everything runs from files in this repository, hosted for free with GitHub Pages.
+Las páginas son archivos estáticos (GitHub Pages). Los datos, las cuentas, los
+archivos y la lógica de pagos y envíos viven en Supabase (proyecto **Galeria**).
 
-## Contents
+## Contenido
 
-- [The pages](#the-pages)
-- [First-time setup](#first-time-setup)
-- [Publish a work](#publish-a-work)
-- [When a work is sold or changes hands](#when-a-work-is-sold-or-changes-hands)
-- [Other changes](#other-changes)
-- [Your signing key](#your-signing-key)
-- [How the certificate works](#how-the-certificate-works)
-- [What the certificate does and does not protect](#what-the-certificate-does-and-does-not-protect)
-- [Files in this repository](#files-in-this-repository)
-- [Preview on your own computer](#preview-on-your-own-computer)
+- [Las páginas](#las-páginas)
+- [Puesta en marcha](#puesta-en-marcha)
+- [Publicar una obra](#publicar-una-obra)
+- [Cuando alguien compra](#cuando-alguien-compra)
+- [Pedidos en el panel](#pedidos-en-el-panel)
+- [Reventas, regalos y herencias](#reventas-regalos-y-herencias)
+- [El certificado](#el-certificado)
+- [Tu llave de firma](#tu-llave-de-firma)
+- [Qué protege y qué no](#qué-protege-y-qué-no)
+- [Datos personales](#datos-personales)
+- [Archivos del repositorio](#archivos-del-repositorio)
+- [Probar en tu computadora](#probar-en-tu-computadora)
 
-## The pages
+## Las páginas
 
-| Page | For | What it does |
+| Página | Para | Qué hace |
 | --- | --- | --- |
-| `index.html` | Visitors | The works, with an All / Available filter, and your contact details. |
-| `work.html?id=…` | Visitors | One work: photographs, details, price, **Inquire** button, link to its certificate. |
-| `verify.html` | Collectors | Shows a work's certificate and checks it. Also checks a certificate file someone was given. Prints as a document. |
-| `authenticator.html` | You | Adds and edits works, signs certificates, and builds the files to upload. It is not linked from the site; open it by typing its address. |
+| `index.html` | Visitantes | Las obras publicadas, con filtro Todas / Disponibles, y tus datos de contacto. |
+| `work.html?id=…` | Visitantes | Una obra: fotografías, ficha, precio, compra y enlace a su certificado. |
+| `cuenta.html` | Compradores | Entrar, crear cuenta, recuperar contraseña. Compras con seguimiento, colección, direcciones y perfil. |
+| `verify.html` | Todos | Sin parámetros: el registro público de obras y un comprobador de archivos de certificado. Con `?c=código`: el certificado, su verificación y la trazabilidad de la obra. Se imprime como documento. |
+| `admin.html` | Tú | Panel: obras, pedidos, registro y transferencias, llave de firma y ajustes. Solo entra una cuenta marcada como administrador. |
+| `legal.html` | Todos | Aviso de privacidad y términos de venta (plantilla: revísala). |
 
-## First-time setup
+## Puesta en marcha
 
-Do these once.
+La base de datos, el almacenamiento y las funciones del servidor ya están
+instalados en el proyecto de Supabase **Galeria**. Faltan los pasos que necesitan
+tus cuentas y credenciales. Hazlos en este orden.
 
-### 1. Fill in `config.js`
+### 1. Publica el sitio
 
-On GitHub, open `config.js`, press the pencil icon, edit, and commit. Set at least:
+En GitHub: **Settings → Pages → Deploy from a branch**, rama `main`, carpeta
+`/ (root)`. El sitio queda en `https://xntrnx.github.io/ntrn/` (o en tu dominio,
+si configuras uno). A esa dirección se le llama **dirección del sitio** en lo
+que sigue.
 
-- `artist`: your name as it should appear on certificates. Changing it later re-issues every certificate you edit, so choose it carefully.
-- `email`: where inquiries are sent.
-- `siteUrl`: the public address of the site, for example `https://xntrnx.github.io/ntrn/`. It is printed on certificates.
+### 2. Configura el inicio de sesión (Supabase → Authentication)
 
-The other settings (tagline, statement, WhatsApp, Instagram, ID prefix, default currency) are explained in the file.
+- **URL Configuration → Site URL:** la dirección del sitio.
+- **URL Configuration → Redirect URLs:** agrega `https://xntrnx.github.io/ntrn/**`
+  (con tu dirección). Sin esto fallan los enlaces de confirmación y de nueva
+  contraseña.
+- **Sign In / Providers → Email:** deja activado *Confirm email*.
+- **Emails → SMTP Settings:** configura un servicio de correo propio (Resend,
+  Postmark, Amazon SES, el de tu dominio…). El correo incluido en Supabase solo
+  envía unos pocos mensajes por hora y solo a los miembros de tu equipo de
+  Supabase: con él, tus compradores no recibirían el correo para confirmar su cuenta.
 
-### 2. Turn on GitHub Pages
+### 3. Stripe (pagos)
 
-In the repository: **Settings → Pages → Build and deployment → Deploy from a branch**, choose the `main` branch and the `/ (root)` folder, and save. After a minute the site is live at the address GitHub shows there.
+1. En el panel de Stripe, en **Developers → API keys**, copia la **Secret key**
+   (`sk_live_…`, o `sk_test_…` para probar).
+2. En **Developers → Webhooks → Add endpoint**:
+   - URL: `https://gbaksxnabigpiymnrvzs.supabase.co/functions/v1/stripe-webhook`
+   - Eventos: `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+     `checkout.session.async_payment_failed` y `checkout.session.expired`.
+   - Al crearlo, copia su **Signing secret** (`whsec_…`).
+3. Los medios de pago se eligen en **Settings → Payment methods**. Tarjeta basta.
+   Si activas OXXO, el pedido queda «esperando pago» y la obra apartada hasta que
+   el comprador pague la ficha o venza.
 
-### 3. Create your signing key
+Haz todo primero en **modo de prueba** de Stripe (tarjeta `4242 4242 4242 4242`)
+y, cuando funcione, repite los pasos 1 y 2 en modo real.
 
-1. Open `https://YOUR-SITE/authenticator.html` in Chrome, Edge, Firefox or Safari (a current version).
-2. Under **2 Signing key**, open **Create a new signing key**.
-3. Choose a passphrase of 12 characters or more and press **Create key**.
-4. Your browser downloads `signing-key-XXXXXXXX.json`. This file plus the passphrase is your signature. See [Your signing key](#your-signing-key) for how to store it.
-5. Under **4 Upload package**, press **Download upload package** and upload it as described in [step 4 below](#4-upload-the-package). This publishes the public half of your key in `keys.json` so visitors can check your signatures.
+### 4. Envia.com (guías)
 
-If you still have a `private-key.pem` from the earlier version of this project, use **Import a private-key.pem** instead of creating a new key.
+Crea tu cuenta en Envia.com, agrega saldo (las guías se pagan de ahí) y copia tu
+**API token** desde la sección de desarrolladores. Envia tiene un entorno de
+pruebas que no genera guías reales.
 
-## Publish a work
+### 5. Guarda las credenciales en Supabase
 
-### 1. Photograph it
+En Supabase: **Edge Functions → Secrets → Add new secret**. Nunca las pongas en
+el código ni en este repositorio.
 
-Take at least the front. For a stronger certificate, also photograph the reverse, your signature, and a distinctive detail. Write the work ID (for example `TLK-2026-001`) on the reverse of the piece before photographing it, so the object and the certificate point at each other.
-
-Use JPEG or PNG. Any size is fine: the Authenticator resizes photographs for the web and removes camera metadata, including location.
-
-### 2. Open the Authenticator and unlock your key
-
-Go to `https://YOUR-SITE/authenticator.html`. Under **2 Signing key**, choose your key file, type your passphrase, press **Unlock**.
-
-### 3. Fill in the work
-
-Under **3 Work**, leave the selector on **New work** and complete:
-
-- **Work ID**: suggested for you. It is permanent and must be unique.
-- **Title, Year, Medium, Dimensions, Edition, Description.**
-- **Photographs**: select them all at once. The first one (front) is the main image.
-- **Provenance**: starts with one entry for the work's completion. Leave it or edit it.
-- **Listing**: status, price (digits only; blank shows "Price on request") and currency.
-
-Press **Sign and add to package**. The work appears in the list under **4 Upload package**. Repeat for as many works as you like.
-
-### 4. Upload the package
-
-1. Press **Download upload package (.zip)** and unzip it.
-2. On GitHub, open the repository and choose **Add file → Upload files**.
-3. Drag in everything *inside* the unzipped folder: `catalog.json`, `keys.json` and the `works` folder. Do not drag the outer folder itself, or the files land in the wrong place.
-4. Press **Commit changes**.
-
-The site updates in a minute or two. Open the work and follow **Certificate of authenticity**: it should say **Authentic**.
-
-Always start from the Authenticator on the live site, so it begins from the catalogue that is currently published. Upload one package before you start the next.
-
-## When a work is sold or changes hands
-
-1. A collector writes to you from the **Inquire** button. Agree on price, payment and shipping by email.
-2. Once it is paid, open the Authenticator, unlock your key, and select the work.
-3. Set **Status** to **Sold**.
-4. Under **Provenance**, press **Add entry** and record the sale, for example `Acquired from the artist. Private collection, Berlin.` Provenance is public, so name a collector only with their consent.
-5. Press **Save changes to package**, then download and upload the package as before.
-
-This issues **revision 2** of the certificate. The earlier revision still shows as genuine but **superseded** if anyone checks an old copy, which is what stops a previous owner from passing off an outdated certificate.
-
-Give the collector:
-
-- the link `https://YOUR-SITE/verify.html?id=WORK-ID`,
-- a printed or PDF certificate (**Print or save as PDF** on that page), and
-- the certificate file (**Download certificate file**), which they can re-check at any time.
-
-If the collector later resells the work, they or the new owner write to you, and you add another provenance entry the same way. You are the registrar: only you can issue a new revision.
-
-## Other changes
-
-- **Change a price, or mark a work reserved**: select the work, change the listing, save, upload. No key is needed, because price and status are not part of the certificate.
-- **Correct a detail or replace photographs**: select the work, edit, save. This issues a new revision and needs your key.
-- **Remove a work**: select it and press **Remove this work from the catalogue**. Its photographs stay in the `works` folder until you delete that folder on GitHub.
-- **Change the order**: new works are listed first. To reorder, edit the order of entries in `catalog.json`; this does not affect signatures.
-
-## Your signing key
-
-The key file is encrypted with your passphrase. Someone needs both to sign as you.
-
-- Keep the key file on your own computer and one offline backup (a USB drive kept somewhere safe).
-- Keep the passphrase written down somewhere separate from the key file. It cannot be recovered or reset.
-- Never upload the key file to GitHub, and never send it by email or chat. `.gitignore` blocks it from git, but GitHub's web uploader does not read `.gitignore`, so take care what you drag in.
-
-**If you lose the key or forget the passphrase**: create a new key in the Authenticator. The old one stays listed as an earlier key, and the certificates it signed remain valid. You sign future work with the new key.
-
-**If the key may have been stolen or exposed**:
-
-1. In the Authenticator, open **Published keys** and press **Revoke** next to it.
-2. Create a new key.
-3. Press **Re-sign every certificate with the unlocked key**.
-4. Download and upload the package.
-
-From then on, anything signed with the stolen key shows as **Not valid**.
-
-## How the certificate works
-
-A certificate is a small record: work ID, artist, title, year, medium, dimensions, edition, description, provenance, the revision number, and a SHA-256 fingerprint of each photograph. The Authenticator signs that record with your private key using Ed25519, a standard digital signature. The signature is stored next to the record in `catalog.json`.
-
-When someone opens `verify.html`, their browser checks, without contacting any server:
-
-1. **The signature matches the record.** Any change to the record, even one letter, makes this fail.
-2. **The signing key is yours.** It must be listed in `keys.json` and not revoked. A key inside a certificate file is never trusted by itself.
-3. **It is the current revision.** A file someone presents is compared with the registry; an older revision is reported as superseded.
-4. **The photographs are the ones certified.** Each published image is fingerprinted again and compared.
-
-Each new revision also records the fingerprint of the one it replaces, and the repository's commit history shows publicly when every change was published.
-
-The results a visitor can see:
-
-| Result | Meaning |
+| Nombre | Valor |
 | --- | --- |
-| **Authentic** | Signed by you and current. |
-| **Authentic, but superseded** | A genuine older revision. A newer one exists. |
-| **Signed by the artist, but not in the registry** | Genuine signature, but the work was removed or never published. |
-| **Signature valid, photograph changed** | A published image differs from the certified one. |
-| **Not valid** | Altered, forged, signed by an unknown key, or signed by a revoked key. |
+| `STRIPE_SECRET_KEY` | La Secret key de Stripe. |
+| `STRIPE_WEBHOOK_SECRET` | El Signing secret del webhook. |
+| `ENVIA_API_TOKEN` | El token de Envia.com. |
+| `ENVIA_ENV` | `production` para guías reales. Cualquier otro valor (o vacío) usa el entorno de pruebas de Envia. |
 
-## What the certificate does and does not protect
+Hasta que existan, el sitio funciona pero no vende: al calcular el envío dice que
+las compras en línea todavía no están activas.
 
-It protects against:
+### 6. Hazte administrador
 
-- A forged or edited certificate: nobody can produce a valid signature without your key file and passphrase.
-- Someone who gets into the repository but not the key: they can break certificates, but cannot create or change valid ones.
-- An outdated certificate being presented as current.
+Crea tu cuenta en `cuenta.html` como cualquier comprador y confirma tu correo.
+Después, en Supabase: **SQL Editor**, ejecuta (con tu correo):
 
-Its limits, which are worth knowing:
+```sql
+update public.profiles set is_admin = true where email = 'tu-correo@ejemplo.com';
+```
 
-- **The official site is the anchor.** A forger could build a look-alike site that says whatever they want. Collectors should verify only at your address. Publish that address, and your key's fingerprint (shown in the Authenticator and on every certificate as "Artist's key"), somewhere independent such as your Instagram profile.
-- **Someone with both repository access and your key can do anything you can.** Protect your GitHub account with two-factor authentication.
-- **The certificate describes the object; it is not attached to it.** The link between a physical piece and its record is the photographs and the ID written on the reverse. Photograph identifying details.
-- **It records what you declare.** Ownership entries are your statement as the artist, not a legal title register.
-- **Price and status are not signed**, so that they can change freely. The agreed price is whatever you confirm by email.
-- **Verification needs a current browser** (Chrome or Edge 137+, Firefox 129+, Safari 17+). Older browsers say they cannot verify rather than giving a wrong answer.
+Al volver a entrar verás **Admin** en el menú.
 
-## Files in this repository
+### 7. Llena los Ajustes del panel
 
-| File | Edit by hand? | Purpose |
-| --- | --- | --- |
-| `config.js` | Yes | Your name, contact details and site address. |
-| `catalog.json` | No | Every work: signed certificate plus listing. Written by the Authenticator. |
-| `keys.json` | No | Your public keys and their status. Written by the Authenticator. |
-| `works/<ID>/` | No | Photographs for each work. Written by the Authenticator. |
-| `index.html`, `work.html`, `verify.html`, `authenticator.html` | No | The pages. |
-| `assets/` | No | Styles and scripts. `core.js` holds the certificate format and verification. |
+En `admin.html`, pestaña **Ajustes**:
 
-The site loads nothing from other servers: no fonts, trackers or libraries.
+- **Sitio:** nombre del artista (aparece en cada certificado), frase, texto de
+  presentación, contacto, prefijo de referencias (por ejemplo `AB` da
+  `AB-2026-001`) y la **dirección pública del sitio**, que va en los códigos QR y
+  a la que Stripe regresa al comprador.
+- **Envíos:** la dirección donde la paquetería recoge las obras, la paquetería
+  (`estafeta`), el servicio preferido (`express`; si no hay para un destino se usa
+  el más barato), si se asegura cada envío por el valor de la obra y un cargo fijo
+  de embalaje.
 
-## Preview on your own computer
+### 8. Crea tu llave de firma
 
-The pages must be served, not opened as files. In the repository folder:
+Pestaña **Llave de firma → Crear la llave de firma**. Elige una frase de al
+menos 12 caracteres. Se descarga un archivo `llave-de-firma-XXXXXXXX.json`:
+guárdalo con respaldo. Lee [Tu llave de firma](#tu-llave-de-firma).
+
+> **Plan gratuito de Supabase:** un proyecto gratuito se pausa si pasa una semana
+> sin actividad, y entonces el sitio no carga obras ni acepta compras hasta que lo
+> reanudes desde el panel de Supabase. Para una tienda abierta conviene el plan Pro.
+
+## Publicar una obra
+
+En el panel, **Obras → Nueva obra**. El editor tiene seis pasos.
+
+1. **Ficha y precio.** Título, año, técnica, medidas, edición, descripción y
+   precio en pesos enteros. La referencia se propone sola y no cambia nunca.
+   Anota también el peso y las medidas **del paquete ya embalado**: con ellas se
+   cotiza la guía. Al guardar aparecen los demás pasos.
+2. **Fotografías.** Cinco obligatorias: frente, reverso, firma, detalle y canto.
+   Hasta seis adicionales. Se reducen a 2400 px en tu navegador antes de subirse,
+   y la huella SHA-256 de cada una queda en el certificado.
+3. **Versión digital (opcional).** Un archivo de hasta 50 MB (alta resolución,
+   video, modelo 3D…). Queda privado: solo el poseedor actual lo descarga desde
+   su cuenta. Su huella va en el certificado.
+4. **Historia de propiedad.** Agrega la creación de la obra y notas como
+   exposiciones o publicaciones. Las ventas y transferencias se agregan solas.
+5. **Certificado.** Abre tu llave, pulsa **Preparar certificado**, revisa el
+   borrador y pulsa **Firmar y emitir**. El servidor comprueba que lo firmado
+   coincide con la obra, le asigna su código y QR, y sella su huella en Bitcoin.
+   Desde ahí descargas el QR en SVG o PNG para imprimirlo y pegarlo al reverso
+   de la obra.
+6. **Publicación.** **Publicar y poner a la venta** se habilita cuando no falta
+   nada (precio, fotos, paquete, dirección de origen y certificado al día).
+   **Mostrar sin vender** la deja visible sin botón de compra; **Ocultar** la
+   devuelve a borrador. Un borrador sin certificados se puede borrar.
+
+Si cambias la ficha, las fotografías o la versión digital de una obra que ya
+tiene certificado, el panel lo marca como **desactualizado**: firma una nueva
+revisión. Una obra con certificado desactualizado no se puede comprar.
+
+## Cuando alguien compra
+
+1. El comprador elige su dirección y pulsa **Calcular envío**: el sitio cotiza
+   con Envia y muestra el total.
+2. Al pulsar **Pagar con tarjeta**, la obra queda apartada 30 minutos y se abre la
+   página de pago de Stripe. Si no paga a tiempo o cancela, vuelve a estar
+   disponible.
+3. Stripe avisa al sitio cuando el pago se confirma (el webhook). Entonces:
+   - el pedido pasa a **Pagado** y la obra a **Vendida**;
+   - el comprador queda como poseedor y se agrega la venta a la historia, con su
+     nombre público si lo autorizó o como «Colección privada, ciudad»;
+   - se genera la guía en Envia y se guarda el PDF.
+4. Tú emites la nueva revisión del certificado a nombre del comprador (el panel
+   te lo recuerda en el pedido), empacas, pegas la guía y entregas el paquete.
+5. El comprador sigue el envío en **Mi cuenta**. El estado se actualiza al
+   consultarlo, y el pedido pasa a **Entregado** cuando la paquetería lo reporta.
+
+## Pedidos en el panel
+
+Pestaña **Pedidos**: cada pedido muestra comprador, dirección, cobro, envío,
+guía y su historial. Acciones según el estado:
+
+- **Generar guía**: si la guía automática falló (por ejemplo, sin saldo en Envia).
+  Si Envia no respondió a tiempo, el pedido lo indica como **incierto**: la guía
+  pudo crearse y cobrarse. Revisa primero en tu panel de Envia antes de generar otra.
+- **Descargar guía (PDF)**, **Actualizar rastreo**, **Marcar como enviado**,
+  **Marcar como entregado**.
+- **Cancelar y reembolsar**: devuelve el pago completo por Stripe, intenta
+  cancelar la guía en Envia y vuelve a poner la obra a la venta. Si el paquete ya
+  salió, coordina la devolución con el comprador.
+
+## Reventas, regalos y herencias
+
+Cuando una obra cambia de manos fuera del sitio, en **Registro → Registrar una
+transferencia** escribe cómo debe aparecer el nuevo poseedor y, si tiene cuenta en
+el sitio, su correo (así verá la obra y su versión digital en su cuenta). Se
+agrega a la historia y el panel te lleva a la obra para emitir la nueva revisión
+del certificado a su nombre.
+
+La misma pestaña muestra el poseedor actual de cada obra, su certificado vigente
+y el estado del sello en Bitcoin, y tiene un botón para revisar los sellos pendientes.
+
+## El certificado
+
+Un certificado es un registro JSON con formato `ntrn.certificate/2` que contiene:
+artista, título, año, técnica, medidas, edición, descripción, la huella SHA-256 de
+cada fotografía, la de la versión digital, el poseedor, la historia de propiedad,
+la fecha, el número de revisión, la huella de la revisión que reemplaza y un
+código único de 16 caracteres.
+
+- **Firma.** Se firma en tu navegador con tu llave Ed25519 sobre
+  `ntrn.certificate/2` + salto de línea + el JSON canónico (llaves ordenadas,
+  sin espacios). El servidor rechaza la emisión si la firma no corresponde a la
+  llave activa o si el borrador ya no coincide con la obra.
+- **Código y QR.** El QR apunta a `verify.html?c=código`. Esa página vuelve a
+  comprobar la firma en el navegador de quien la abre, recalcula la huella de cada
+  fotografía publicada y dice si el certificado es el vigente o fue reemplazado.
+- **Revisiones.** Cada cambio de dueño o de datos se emite como una revisión nueva
+  que enlaza con la anterior. Las anteriores siguen visibles como «reemplazadas».
+- **Sello en Bitcoin.** La huella del certificado se envía a los calendarios
+  públicos de OpenTimestamps y queda grabada en un bloque de Bitcoin en unas horas.
+  Desde la página del certificado se descargan el archivo del certificado y la
+  prueba `.ots`; con ellos cualquiera puede comprobar en opentimestamps.org que el
+  certificado existía en esa fecha, sin depender de este sitio.
+
+## Tu llave de firma
+
+- El archivo de la llave está cifrado con tu frase (PBKDF2 + AES-GCM). Se
+  descifra solo en tu navegador al abrirla y se olvida al cerrar la pestaña. Nunca
+  se sube a ningún lado.
+- Guarda el archivo y la frase **en lugares distintos**, con respaldo (por
+  ejemplo, una memoria USB guardada y una copia en otro sitio). Si pierdes
+  cualquiera de los dos no podrás firmar más, aunque los certificados emitidos
+  siguen siendo válidos.
+- **Reemplazar la llave:** crea una nueva. La anterior queda **retirada**: ya no
+  firma, pero sus certificados siguen siendo válidos.
+- **Revocar:** solo si la llave se perdió o alguien más la tiene. Todos los
+  certificados firmados con ella aparecerán como **no válidos** hasta que firmes
+  nuevas revisiones con otra llave.
+
+## Qué protege y qué no
+
+- **Protege** contra certificados falsos o alterados: cambiar una sola letra
+  rompe la firma, y no se puede firmar sin tu archivo y tu frase.
+- **Protege** contra cambiar las fotografías: las de la obra deben coincidir con
+  las huellas firmadas.
+- **Fija la fecha:** el sello en Bitcoin prueba que el certificado existía en ese
+  momento, aunque este sitio desaparezca.
+- **No prueba** por sí solo que una pieza física concreta sea la del certificado:
+  eso lo apoyan las cinco fotografías registradas (firma, reverso, detalles) y el
+  QR pegado a la obra. Quien dude puede comparar la pieza con esas fotografías.
+- **Depende** de que tu cuenta de administrador y tu llave estén seguras: usa una
+  contraseña única para tu cuenta y no compartas el archivo de la llave.
+- Las funciones del servidor guardan las credenciales de Stripe y Envia; el
+  navegador solo usa la llave pública de Supabase. Las reglas de la base (RLS)
+  impiden que un comprador vea datos de otros o cambie precios, estados o
+  propietarios.
+
+## Datos personales
+
+El sitio guarda nombre, correo, teléfono y direcciones de los compradores para
+vender y enviar. `legal.html` trae un aviso de privacidad y unos términos de venta
+**de plantilla**, que toman tu nombre, domicilio y correo de Ajustes. Revísalos con
+un abogado y completa lo que está entre corchetes (IVA y facturación, tiempos de
+entrega, devoluciones) antes de vender.
+
+## Archivos del repositorio
+
+| Archivo | Qué es |
+| --- | --- |
+| `index.html`, `work.html`, `cuenta.html`, `verify.html`, `admin.html`, `legal.html` | Las páginas. |
+| `config.js` | Dirección del proyecto de Supabase y su llave pública (no es secreta). |
+| `assets/core.js` | Compartido: conexión, formato y verificación del certificado, QR, formularios. |
+| `assets/gallery.js`, `work.js`, `cuenta.js`, `verify.js`, `legal.js` | Lógica de cada página. |
+| `assets/admin.js`, `assets/admin-works.js` | El panel: pedidos, registro, llave y ajustes; y el editor de obras. |
+| `assets/site.css` | Todos los estilos. |
+| `assets/vendor/` | Bibliotecas incluidas: cliente de Supabase y generador de QR. |
+| `supabase/migrations/` | La base de datos: tablas, reglas de acceso, funciones y almacenamiento. |
+| `supabase/functions/` | Funciones del servidor: `checkout` (cotizar y pagar), `stripe-webhook` (confirmar pagos), `orders` (guías, rastreo, cancelaciones), `account` (código postal, direcciones, descarga digital) y `certificates` (emitir y sellar en Bitcoin). `_shared/` tiene el código común. |
+
+Para volver a instalar todo en otro proyecto de Supabase: aplica las migraciones
+en orden, despliega cada función con `verify_jwt` desactivado (cada una comprueba
+quién llama) y cambia `config.js` y la línea `Content-Security-Policy` de cada
+página a la nueva dirección.
+
+## Probar en tu computadora
+
+Desde la carpeta del repositorio:
 
 ```bash
 python3 -m http.server 8000
 ```
 
-Then open `http://localhost:8000/`. The Authenticator works there too.
+Abre `http://localhost:8000/`. Se conecta al mismo proyecto de Supabase, así que
+lo que hagas ahí es real. Para entrar o confirmar cuentas desde ahí, agrega
+`http://localhost:8000/**` a las Redirect URLs de Supabase.
