@@ -333,6 +333,7 @@
     const ship = G.must(await sb.from("shipping_settings").select("*").single());
     const inp = (o, k, attrs = {}) => h("input", { value: o[k] ?? "", ...attrs });
     const f = {
+      site_name: inp(s, "site_name", { maxlength: 60 }),
       artist_name: inp(s, "artist_name", { maxlength: 120 }), tagline: inp(s, "tagline", { maxlength: 200 }),
       statement: h("textarea", { rows: 3, maxlength: 1000 }, s.statement || ""),
       contact_email: inp(s, "contact_email", { type: "email" }), contact_phone: inp(s, "contact_phone"),
@@ -355,6 +356,7 @@
       h("section", { class: "step" }, h("h2", null, "Sitio"),
         h("form", { novalidate: true, onsubmit: (e) => { e.preventDefault(); G.busy(btn, async () => {
           const row = Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value.trim()]));
+          if (!row.site_name) throw new Error("Escribe el nombre de la galería.");
           row.id_prefix = row.id_prefix.toUpperCase();
           row.instagram = row.instagram.replace(/^@/, "");
           if (row.site_url && !/^https:\/\/\S+$/.test(row.site_url)) throw new Error("La dirección del sitio debe empezar con https://");
@@ -363,7 +365,8 @@
           A.settings = { ...A.settings, ...row };
           A.toast("Ajustes guardados. Si cambiaste el nombre del artista, los certificados vigentes quedan desactualizados hasta firmarlos de nuevo.");
         }); } },
-          h("div", { class: "row" }, field("Nombre del artista (va en cada certificado)", f.artist_name, "grow"), field("Prefijo de referencias", f.id_prefix)),
+          h("div", { class: "row" }, field("Nombre de la galería (cabecera, pie y títulos)", f.site_name, "grow"),
+            field("Nombre del artista (va en cada certificado)", f.artist_name, "grow"), field("Prefijo de referencias", f.id_prefix)),
           field("Frase bajo el nombre", f.tagline), field("Texto de presentación", f.statement),
           h("div", { class: "row" }, field("Correo de contacto", f.contact_email, "grow"), field("Teléfono", f.contact_phone), field("Instagram", f.instagram)),
           h("div", { class: "row" }, field("Ubicación del estudio", f.location, "grow"),

@@ -139,6 +139,7 @@
 
     G.fill(root, 
       h("article", { class: "certificate" },
+        h("p", { class: "print-only print-brand" }, G.siteName(s)),
         verdict,
         h("header", { class: "cert-head" },
           h("p", { class: "label" }, "Certificado de autenticidad"),
