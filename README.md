@@ -54,21 +54,28 @@ tus cuentas y credenciales. Hazlos en este orden.
 ### 1. Publica el sitio
 
 En GitHub: **Settings → Pages → Deploy from a branch**, rama `main`, carpeta
-`/ (root)`. El sitio queda en `https://xntrnx.github.io/ntrn/` (o en tu dominio,
-si configuras uno). A esa dirección se le llama **dirección del sitio** en lo
-que sigue.
+`/ (root)`. El archivo `CNAME` publica el sitio en el dominio
+`https://unapausa-galeria.bond/`; en **Settings → Pages** activa también
+*Enforce HTTPS*. A esa dirección se le llama **dirección del sitio** en lo que
+sigue.
 
 ### 2. Configura el inicio de sesión (Supabase → Authentication)
 
 - **URL Configuration → Site URL:** la dirección del sitio.
-- **URL Configuration → Redirect URLs:** agrega `https://xntrnx.github.io/ntrn/**`
-  (con tu dirección). Sin esto fallan los enlaces de confirmación y de nueva
-  contraseña.
+- **URL Configuration → Redirect URLs:** agrega `https://unapausa-galeria.bond/**`.
+  Sin esto fallan los enlaces de confirmación y de nueva contraseña.
 - **Sign In / Providers → Email:** deja activado *Confirm email*.
-- **Emails → SMTP Settings:** configura un servicio de correo propio (Resend,
-  Postmark, Amazon SES, el de tu dominio…). El correo incluido en Supabase solo
-  envía unos pocos mensajes por hora y solo a los miembros de tu equipo de
-  Supabase: con él, tus compradores no recibirían el correo para confirmar su cuenta.
+- **Emails → SMTP Settings:** el correo incluido en Supabase solo envía unos
+  pocos mensajes por hora y solo a los miembros de tu equipo de Supabase: con él,
+  tus compradores no recibirían el correo para confirmar su cuenta. Usa la cuenta
+  de la galería, `unapausagaleria@gmail.com`:
+  1. En esa cuenta de Google activa la verificación en dos pasos y crea una
+     contraseña de aplicación en `myaccount.google.com/apppasswords`.
+  2. Activa *Enable custom SMTP* con: Sender email `unapausagaleria@gmail.com`,
+     Sender name `unapausa galería`, Host `smtp.gmail.com`, Port `465`, Username
+     `unapausagaleria@gmail.com` y la contraseña de aplicación como Password.
+  3. Gmail envía unos 500 correos al día. Si algún día no alcanza, cambia a un
+     servicio de correo transaccional con tu dominio.
 
 ### 3. Stripe (pagos)
 
@@ -122,10 +129,13 @@ Al volver a entrar verás **Admin** en el menú.
 
 En `admin.html`, pestaña **Ajustes**:
 
-- **Sitio:** nombre del artista (aparece en cada certificado), frase, texto de
-  presentación, contacto, prefijo de referencias (por ejemplo `AB` da
-  `AB-2026-001`) y la **dirección pública del sitio**, que va en los códigos QR y
-  a la que Stripe regresa al comprador.
+- **Sitio:** nombre de la galería (cabecera, pie, títulos y membrete del
+  certificado impreso; viene como `unapausa galería`), nombre del artista (se
+  firma en cada certificado), frase, texto de presentación, contacto, prefijo de
+  referencias (por ejemplo `AB` da `AB-2026-001`) y la **dirección pública del
+  sitio** (`https://unapausa-galeria.bond/`), que va en los códigos QR y a la que
+  Stripe regresa al comprador. El correo de contacto y la dirección ya están
+  puestos.
 - **Envíos:** la dirección donde la paquetería recoge las obras, la paquetería
   (`estafeta`), el servicio preferido (`express`; si no hay para un destino se usa
   el más barato), si se asegura cada envío por el valor de la obra y un cargo fijo

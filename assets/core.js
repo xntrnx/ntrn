@@ -186,7 +186,7 @@ window.G = (function () {
   async function settings() {
     if (!settingsCache) {
       const { data } = await sb.from("shop_settings").select("*").maybeSingle();
-      settingsCache = data || { artist_name: "", tagline: "", statement: "", contact_email: "", site_url: "", id_prefix: "OBRA" };
+      settingsCache = data || { site_name: "", artist_name: "", tagline: "", statement: "", contact_email: "", site_url: "", id_prefix: "OBRA" };
     }
     return settingsCache;
   }
@@ -360,33 +360,46 @@ window.G = (function () {
 
   /* ---------- encabezado y pie ---------- */
 
-  let chromeCurrent;
-  async function mountChrome(current) {
-    chromeCurrent = current;
+  const SITE_NAME = "unapausa galería";
+  const siteName = (s) => ((s && s.site_name) || "").trim() || SITE_NAME;
+  function storedName() {
+    try { return localStorage.getItem("ntrn.site_name") || ""; } catch (e) { return ""; }
+  }
+  function hasStoredSession() {
+    try { return Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k)); } catch (e) { return false; }
+  }
+  function drawChrome(current, name, isAdmin, signedIn) {
     const header = $("site-header");
     const footer = $("site-footer");
-    const s = await settings();
-    const name = s.artist_name || "Galería";
-    const p = await profile();
     if (header) {
       const link = (href, label, key) => h("a", { href, "aria-current": current === key ? "page" : null }, label);
-      fill(header, 
-        h("a", { class: "wordmark", href: "index.html" }, name),
+      fill(header,
+        h("a", { class: "wordmark", href: "index.html", "aria-label": name + ", inicio" }, name),
         h("nav", { "aria-label": "Principal" },
           link("index.html", "Obras", "works"),
           link("verify.html", "Registro", "verify"),
-          p && p.is_admin ? link("admin.html", "Admin", "admin") : null,
-          link("cuenta.html", p ? "Mi cuenta" : "Entrar", "account")));
+          isAdmin ? link("admin.html", "Admin", "admin") : null,
+          link("cuenta.html", signedIn ? "Mi cuenta" : "Entrar", "account")));
     }
     if (footer) {
-      fill(footer, 
+      fill(footer,
         h("p", null, "Cada obra se entrega con un certificado de autenticidad firmado digitalmente y sellado en Bitcoin. ",
           h("a", { href: "verify.html" }, "Verificar un certificado")),
         h("p", null, h("a", { href: "legal.html" }, "Aviso de privacidad y términos"), " · © " + new Date().getFullYear() + " " + name));
     }
-    if (s.artist_name && document.title && !document.title.includes(s.artist_name)) {
-      document.title = document.title + " · " + s.artist_name;
-    }
+  }
+
+  // La cabecera se dibuja de inmediato y se completa al llegar los datos.
+  let chromeCurrent;
+  async function mountChrome(current) {
+    chromeCurrent = current;
+    drawChrome(current, storedName() || SITE_NAME, false, hasStoredSession());
+    const s = await settings();
+    const name = siteName(s);
+    try { localStorage.setItem("ntrn.site_name", name); } catch (e) { /* sin almacenamiento */ }
+    const p = await profile();
+    drawChrome(current, name, !!(p && p.is_admin), !!p);
+    if (document.title && !document.title.includes(name)) document.title = document.title + " · " + name;
     return s;
   }
   // Al entrar o salir, la cabecera cambia («Entrar» / «Mi cuenta» / «Admin»).
@@ -399,7 +412,7 @@ window.G = (function () {
   return {
     CFG, SCHEMA, sb, h, clear, $, param, busy, message, download,
     b64ToBytes, bytesToB64, hex, sha256Hex, shortPrint,
-    add, fill,
+    add, fill, siteName,
     canonical, canonicalString, signedBytes, recordFileText, fingerprint, keyFingerprint, verifyRecord,
     qrSvg, qrSvgBlob, qrPngBlob,
     settings, keys, photoUrl, session, profile, call, must,

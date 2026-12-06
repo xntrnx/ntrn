@@ -45,9 +45,15 @@ em{ font-style:italic; }
   display:flex; justify-content:space-between; align-items:baseline; gap:24px; flex-wrap:wrap;
   padding:26px var(--gutter);
 }
+/* Marca: minúsculas, una sola tinta, interlineado justo; el menú va en
+   versalitas pequeñas para que la marca sea lo único con voz propia. */
 .wordmark{
-  font-size:13px; letter-spacing:.24em; text-transform:uppercase; text-decoration:none;
+  font-size:clamp(18px,1.5vw,21px); font-weight:500; line-height:1;
+  letter-spacing:-.018em; text-decoration:none; white-space:nowrap;
+  font-feature-settings:"kern" 1, "liga" 1;
 }
+.wordmark:hover{ text-decoration:none; opacity:.55; }
+@media (hover:hover){ .wordmark{ transition:opacity .2s ease; } }
 .site-header nav{ display:flex; gap:clamp(16px,2.6vw,34px); }
 .site-header nav a{
   font-size:11px; letter-spacing:.14em; text-transform:uppercase; text-decoration:none;
@@ -400,6 +406,7 @@ code{ font-family:var(--mono); font-size:.92em; }
   @page{ margin:18mm; }
   .site-header, .site-footer, .no-print{ display:none !important; }
   .print-only{ display:block; }
+  .print-brand{ font-size:15pt; font-weight:500; letter-spacing:-.018em; line-height:1; margin:0 0 12mm; }
   body{ font-size:11pt; }
   .page{ padding:0; max-width:none; }
   .certificate{ border:0; padding:0; }

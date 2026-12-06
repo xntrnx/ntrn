@@ -25,7 +25,7 @@
   const r = await G.sb.from("works").select("*, work_photos(path, kind, position)").eq("id", id).maybeSingle();
   if (r.error || !r.data) return fail("No se encontró la obra.");
   const w = r.data;
-  document.title = w.title + (s.artist_name ? " · " + s.artist_name : "");
+  document.title = w.title + (s.artist_name ? ", " + s.artist_name : "") + " · " + G.siteName(s);
 
   /* ---------- fotografías ---------- */
 

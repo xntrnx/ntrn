@@ -3,7 +3,7 @@
   "use strict";
   const { h, clear, $ } = G;
   const s = await G.mountChrome("works");
-  document.title = s.artist_name ? s.artist_name + " · Obras" : "Obras";
+  document.title = s.artist_name ? s.artist_name + " · " + G.siteName(s) : G.siteName(s);
 
   G.add($("intro"), 
     h("h1", null, s.artist_name || "Obras"),
