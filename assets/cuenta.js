@@ -105,7 +105,7 @@
     G.add(root, 
       h("h1", { class: "page-title" }, "Mi cuenta"),
       h("p", { class: "lead" }, next && next.startsWith("work.html")
-        ? "Para comprar una obra necesitas una cuenta. Ahí guardas tu dirección de envío, sigues tu pedido y recibes el certificado a tu nombre."
+        ? "Para comprar una obra necesitas una cuenta. Ahí guardas tu dirección de envío, sigues tu pedido y consultas el certificado de autenticidad de tus obras."
         : "Entra para ver tus compras, seguir tus envíos y consultar los certificados de tus obras."),
       tabs, msg, panel);
     show("login");
@@ -199,7 +199,7 @@
         tracking, trackBtn,
         paid ? h("p", null, cert
           ? h("a", { href: "verify.html?c=" + cert.code }, "Tu certificado de autenticidad")
-          : h("span", { class: "note" }, "El artista emitirá el certificado a tu nombre en los próximos días; aparecerá aquí.")) : null,
+          : h("span", { class: "note" }, "El certificado de autenticidad aparecerá aquí en cuanto el artista lo firme.")) : null,
         h("ol", { class: "timeline" }, events.map((e) => h("li", null, h("time", null, G.formatDateTime(e.created_at)), " ", G.BUYER_STATUS[e.status] || e.status))));
       G.add(sec, card);
       if (o.id === G.param("pedido") && ["pending_payment", "awaiting_payment"].includes(o.status)) waitForPayment(o, card, status);
@@ -237,7 +237,7 @@
       h("div", null,
         h("a", { href: "work.html?id=" + encodeURIComponent(w.work_id) }, h("em", null, w.title)), w.year ? ", " + w.year : "",
         h("span", { class: "fine block" }, w.certificate_code
-          ? (w.certificate_holder === w.holder_label ? "Certificado a nombre de " + w.certificate_holder : "El certificado se está actualizando a tu nombre")
+          ? "Certificado de autenticidad, revisión " + w.certificate_revision
           : "Certificado pendiente")),
       h("div", { class: "list-actions" },
         w.certificate_code ? h("a", { href: "verify.html?c=" + w.certificate_code }, "Certificado") : null,

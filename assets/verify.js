@@ -40,7 +40,7 @@
     document.title = "Certificado · " + c.title;
 
     const [revs, work, events, keys] = await Promise.all([
-      sb.from("certificates").select("code, revision, issued_on, holder_label").eq("work_id", cert.work_id).order("revision"),
+      sb.from("certificates").select("code, revision, issued_on").eq("work_id", cert.work_id).order("revision"),
       sb.from("works").select("id, title, status, holder_label").eq("id", cert.work_id).maybeSingle(),
       sb.from("ownership_events").select("happened_on, event, kind").eq("work_id", cert.work_id).order("happened_on").order("id"),
       G.keys(),
@@ -50,7 +50,7 @@
     const superseded = cert.revision < latest.revision;
     const v = await G.verifyRecord(cert.record, keys);
     const fpOk = (await G.fingerprint(cert.record)) === cert.fingerprint;
-    const currentHolder = work.data ? (work.data.holder_label || s.artist_name) : c.holder;
+    const currentHolder = work.data ? (work.data.holder_label || s.artist_name) : "";
 
     let verdict;
     if (v.state === "unsupported") {
@@ -65,7 +65,7 @@
         h("a", { href: "verify.html?c=" + latest.code }, "Ver el certificado vigente"), ".");
     } else {
       verdict = h("div", { class: "verdict ok" }, h("strong", null, "Certificado auténtico y vigente"),
-        "Firmado digitalmente por ", c.artist, ". La obra pertenece hoy a ", currentHolder, ".");
+        "Firmado digitalmente por ", c.artist, ". Acredita que la obra es auténtica.");
     }
 
     /* fotografías: cada una se compara con la huella registrada */
@@ -133,7 +133,7 @@
     const img = (c.images || []).find((i) => i.kind === "front") || (c.images || [])[0];
     const facts = [
       ["Artista", c.artist], ["Año", c.year], ["Técnica", c.medium], ["Medidas", c.dimensions],
-      ["Edición", c.edition], ["Referencia", c.id], ["Poseedor", c.holder], ["Emitido", G.formatDate(c.issued)],
+      ["Edición", c.edition], ["Referencia", c.id], ["Emitido", G.formatDate(c.issued)],
       ["Revisión", String(c.revision)],
     ].filter(([, x]) => x);
 
@@ -151,10 +151,6 @@
         c.description ? h("p", { class: "description" }, c.description) : null,
         h("section", null, h("h2", { class: "label" }, "Fotografías registradas de la pieza física"), photos),
         digital,
-        h("section", null, h("h2", { class: "label" }, "Historia de propiedad al emitirse"),
-          (c.provenance || []).length
-            ? h("ol", { class: "provenance" }, c.provenance.map((p) => h("li", null, h("time", null, G.formatDate(p.date)), h("span", null, p.event))))
-            : h("p", { class: "note" }, "Sin registros.")),
         h("section", null, h("h2", { class: "label" }, "Sello en Bitcoin"), chain),
         h("section", { class: "cert-seal" },
           h("div", null,
@@ -166,14 +162,16 @@
               h("dt", null, "Firma"), h("dd", null, "Ed25519"),
               c.supersedes ? [h("dt", null, "Reemplaza a"), h("dd", null, G.shortPrint(c.supersedes))] : null)),
           h("figure", { class: "qr" }, G.qrSvg(qrUrl, 150), h("figcaption", { class: "fine" }, "Escanea para verificar"))),
-        h("p", { class: "fine" }, "Este documento es válido mientras la verificación en ", publicBase.replace(/^https:\/\//, ""),
-          " lo muestre como vigente. Al cambiar de dueño se emite una nueva revisión y esta queda reemplazada.")),
+        h("p", { class: "fine" }, "Este certificado acredita la autenticidad de la obra descrita y la acompaña aunque cambie de dueño; ",
+          "no es un título de propiedad. Es válido mientras la verificación en ", publicBase.replace(/^https:\/\//, ""),
+          " lo muestre como vigente.")),
       h("div", { class: "actions no-print" },
         h("button", { type: "button", class: "btn", onclick: () => print() }, "Imprimir"),
         h("button", { type: "button", class: "btn secondary", onclick: () => G.download(`qr-${c.id}.svg`, G.qrSvgBlob(qrUrl)) }, "Descargar QR (SVG)"),
         h("button", { type: "button", class: "btn secondary", onclick: async () => G.download(`qr-${c.id}.png`, await G.qrPngBlob(qrUrl)) }, "Descargar QR (PNG)")),
       h("section", { class: "verify-tools no-print" },
-        h("h2", { class: "label" }, "Trazabilidad de la obra"),
+        h("h2", { class: "label" }, "Registro de la obra"),
+        h("p", { class: "fine" }, "Información del registro de la galería. No forma parte del certificado."),
         h("dl", { class: "facts" },
           h("dt", null, "Poseedor actual"), h("dd", null, currentHolder),
           h("dt", null, "Estado"), h("dd", null, work.data ? G.WORK_STATUS[work.data.status] : "")),
@@ -184,7 +182,7 @@
         h("h3", null, "Certificados emitidos"),
         h("ol", { class: "provenance" }, revisions.map((r) => h("li", null,
           h("time", null, G.formatDate(r.issued_on)),
-          h("span", null, "Revisión " + r.revision + " · a nombre de " + r.holder_label + " · ",
+          h("span", null, "Revisión " + r.revision + " · ",
             r.code === cert.code ? h("strong", null, "este certificado") : h("a", { href: "verify.html?c=" + r.code }, "ver"),
             r.revision === latest.revision ? " (vigente)" : ""))))));
   }

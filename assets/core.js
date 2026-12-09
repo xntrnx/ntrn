@@ -5,7 +5,10 @@ window.G = (function () {
   "use strict";
 
   const CFG = window.SITE || {};
-  const SCHEMA = "ntrn.certificate/2";
+  // Formato con el que se firman los certificados nuevos. Los firmados antes
+  // (formato /2, que todavía nombraba al poseedor) se siguen verificando.
+  const SCHEMA = "ntrn.certificate/3";
+  const SCHEMAS = ["ntrn.certificate/2", SCHEMA];
   const te = new TextEncoder();
   const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
@@ -110,7 +113,10 @@ window.G = (function () {
   }
   const canonicalString = (v) => JSON.stringify(canonical(v));
   // Bytes que firma el artista. El prefijo impide reutilizar la firma para otra cosa.
-  const signedBytes = (cert) => te.encode(SCHEMA + "\n" + canonicalString(cert));
+  const signedBytes = (cert) => {
+    if (!SCHEMAS.includes(cert.schema)) throw new Error("Formato de certificado desconocido.");
+    return te.encode(cert.schema + "\n" + canonicalString(cert));
+  };
   // El archivo del certificado: lo que se sella en Bitcoin.
   const recordFileText = (record) => canonicalString({ certificate: record.certificate, signature: record.signature });
   const fingerprint = (record) => sha256Hex(te.encode(recordFileText(record)));
@@ -121,7 +127,7 @@ window.G = (function () {
   async function verifyRecord(record, keys) {
     const c = record && record.certificate;
     const s = record && record.signature;
-    if (!c || !s || c.schema !== SCHEMA || s.alg !== "Ed25519" ||
+    if (!c || !s || !SCHEMAS.includes(c.schema) || s.alg !== "Ed25519" ||
         typeof s.publicKey !== "string" || typeof s.value !== "string") {
       return { state: "invalid", code: "malformed" };
     }
