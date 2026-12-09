@@ -1,7 +1,10 @@
 // Formato del certificado: forma canónica, bytes firmados, huella y firma.
 // assets/core.js implementa exactamente lo mismo en el navegador.
 
-export const SCHEMA = "ntrn.certificate/2";
+// Formato con el que se firman los certificados nuevos. Los firmados antes
+// (formato /2, que todavía nombraba al poseedor) se siguen verificando.
+export const SCHEMA = "ntrn.certificate/3";
+export const SCHEMAS = ["ntrn.certificate/2", SCHEMA];
 const enc = new TextEncoder();
 
 /** Llaves ordenadas y solo enteros: el mismo certificado da siempre los mismos bytes. */
@@ -24,7 +27,9 @@ export const canonicalString = (v: unknown) => JSON.stringify(canonical(v));
 
 /** Bytes que firma el artista. El prefijo impide reutilizar la firma para otra cosa. */
 export function signedBytes(certificate: unknown): Uint8Array {
-  return enc.encode(SCHEMA + "\n" + canonicalString(certificate));
+  const schema = (certificate as { schema?: unknown } | null)?.schema;
+  if (typeof schema !== "string" || !SCHEMAS.includes(schema)) throw new Error("Formato de certificado desconocido.");
+  return enc.encode(schema + "\n" + canonicalString(certificate));
 }
 
 /** El archivo del certificado: { certificate, signature } en forma canónica, una línea. */

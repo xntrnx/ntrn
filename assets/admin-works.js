@@ -252,7 +252,7 @@ window.AdminWorks = function (A) {
     const redraw = async () => { await renderHistory(sec, w, refresh); await refresh(); };
     const KIND = { created: "Creación", sale: "Venta", transfer: "Transferencia", note: "Nota" };
     G.fill(sec, h("h2", null, h("span", { class: "num" }, "4"), "Historia de propiedad"),
-      h("p", { class: "fine" }, "Las ventas del sitio y las transferencias se registran solas. Aquí agregas la creación de la obra y notas como exposiciones."),
+      h("p", { class: "fine" }, "Las ventas del sitio y las transferencias se registran solas. Aquí agregas la creación de la obra y notas como exposiciones. Es el registro de la galería: no forma parte del certificado."),
       events.length
         ? h("ol", { class: "provenance" }, events.map((e) => h("li", { class: e.voided ? "voided" : "" },
             h("time", null, G.formatDate(e.happened_on)),
@@ -299,7 +299,6 @@ window.AdminWorks = function (A) {
       blocks.push(h("div", { class: "cert-seal" },
         h("dl", { class: "facts" },
           h("dt", null, "Vigente"), h("dd", null, h("a", { href: "verify.html?c=" + cert.code, target: "_blank" }, "Revisión " + cert.revision), " · " + G.formatDate(cert.issued_on)),
-          h("dt", null, "A nombre de"), h("dd", null, cert.holder_label),
           h("dt", null, "Huella"), h("dd", { class: "mono" }, G.shortPrint(cert.fingerprint)),
           h("dt", null, "Bitcoin"), h("dd", null, cert.ots_status === "confirmed" ? "Confirmado en el bloque " + cert.ots_block
             : cert.ots_status === "pending" ? "Sellado en calendarios; esperando bloque" : [cert.ots_status === "failed" ? "El sello falló. " : "Sin sellar. ",
@@ -307,7 +306,7 @@ window.AdminWorks = function (A) {
                 await G.call("certificates", { action: "stamp", code: cert.code });
                 await refresh();
               }, "Sellando…") }, "Sellar ahora")]),
-          h("dt", null, "Estado"), h("dd", null, inSync ? "Al día con la ficha" : h("strong", null, "Desactualizado: la ficha, las fotos o el poseedor cambiaron. Firma una nueva revisión."))),
+          h("dt", null, "Estado"), h("dd", null, inSync ? "Al día con la ficha" : h("strong", null, "Desactualizado: la ficha, las fotos o la versión digital cambiaron. Firma una nueva revisión."))),
         h("figure", { class: "qr" }, G.qrSvg(url, 140),
           h("figcaption", null,
             h("button", { type: "button", class: "link-btn", onclick: () => G.download(`qr-${w.id}-r${cert.revision}.svg`, G.qrSvgBlob(url)) }, "SVG"), " · ",
@@ -316,7 +315,7 @@ window.AdminWorks = function (A) {
       blocks.push(h("p", { class: "note" }, "Esta obra todavía no tiene certificado."));
     }
     blocks.push(
-      h("p", { class: "fine" }, "El certificado se arma con los datos de la base (ficha, fotografías, versión digital, poseedor e historia). ",
+      h("p", { class: "fine" }, "El certificado se arma con los datos de la base (ficha, fotografías y versión digital) y acredita la autenticidad de la obra. No nombra al dueño, así que no cambia cuando la obra se vende. ",
         "Lo firmas aquí con tu llave, el servidor comprueba que coincide con la obra, le asigna un código QR único y sella su huella en Bitcoin."),
       missingPhotos ? h("p", { class: "msg" }, "Sube primero las 5 fotografías: si las cambias después, tendrás que firmar otra revisión.") : null,
       h("div", { class: "actions" }, signBtn), out);
@@ -344,10 +343,8 @@ window.AdminWorks = function (A) {
         h("dt", null, "Artista"), h("dd", null, draft.artist),
         h("dt", null, "Técnica"), h("dd", null, draft.medium || "—"),
         h("dt", null, "Medidas"), h("dd", null, draft.dimensions || "—"),
-        h("dt", null, "A nombre de"), h("dd", null, draft.holder),
         h("dt", null, "Fotografías"), h("dd", null, String(draft.images.length)),
         h("dt", null, "Versión digital"), h("dd", null, draft.digital ? draft.digital.name : "No"),
-        h("dt", null, "Historia"), h("dd", null, draft.provenance.map((p) => p.date + " · " + p.event).join(" / ") || "—"),
         h("dt", null, "Fecha"), h("dd", null, G.formatDate(draft.issued))),
       h("p", { class: "fine" }, "Revisa que todo sea correcto: una vez firmado no se puede editar, solo reemplazar con otra revisión."),
       h("div", { class: "actions" }, btn, h("button", { type: "button", class: "btn secondary", onclick: () => clear(out) }, "Cancelar"))));

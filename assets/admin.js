@@ -230,7 +230,6 @@
     if (["label_created", "shipped"].includes(o.status)) actions.push(act("Actualizar rastreo", () => G.call("orders", { action: "track", order_id: o.id })));
     if (o.status === "label_created") actions.push(act("Marcar como enviado", () => G.call("orders", { action: "mark_shipped", order_id: o.id })));
     if (["label_created", "shipped"].includes(o.status)) actions.push(act("Marcar como entregado", () => G.call("orders", { action: "mark_delivered", order_id: o.id })));
-    if (paid && !o.certificate_id) actions.push(h("a", { class: "btn small", href: "#obra=" + o.work_id }, "Emitir certificado al comprador"));
     if (ACTIVE.includes(o.status) || o.status === "delivered") {
       actions.push(act(paid ? "Cancelar y reembolsar" : "Cancelar pedido", async () => {
         const reason = prompt(paid
@@ -269,7 +268,7 @@
   async function renderRegistry() {
     const [wr, cr] = await Promise.all([
       sb.from("works").select("id, title, status, holder_label").order("sort_order"),
-      sb.from("certificates").select("work_id, revision, code, holder_label, ots_status, ots_block").order("revision", { ascending: false }),
+      sb.from("certificates").select("work_id, revision, code, ots_status, ots_block").order("revision", { ascending: false }),
     ]);
     const latest = {};
     for (const c of cr.data || []) latest[c.work_id] ??= c;
@@ -304,13 +303,12 @@
               h("td", null, h("a", { href: "#obra=" + w.id }, h("em", null, w.title)), h("span", { class: "fine block" }, w.id)),
               h("td", null, G.WORK_STATUS[w.status]),
               h("td", null, holder),
-              h("td", null, c ? [h("a", { href: "verify.html?c=" + c.code, target: "_blank" }, "Revisión " + c.revision),
-                c.holder_label !== holder ? h("span", { class: "fine block bad" }, "A nombre de " + c.holder_label + ": emite una nueva revisión") : null] : "—"),
+              h("td", null, c ? h("a", { href: "verify.html?c=" + c.code, target: "_blank" }, "Revisión " + c.revision) : "—"),
               h("td", null, c ? (c.ots_status === "confirmed" ? "Bloque " + c.ots_block : c.ots_status === "pending" ? "Pendiente" : "Sin sellar") : "—"));
           })))),
       h("section", { class: "step" }, h("h2", null, "Registrar una transferencia"),
         h("p", { class: "fine" }, "Para ventas o regalos fuera del sitio (reventas entre coleccionistas, herencias). ",
-          "Se agrega a la historia pública y cambia el poseedor. Después emite una nueva revisión del certificado a su nombre."),
+          "Se agrega a la historia pública y cambia el poseedor. El certificado de autenticidad no cambia: no nombra al dueño y sigue siendo válido."),
         h("form", { novalidate: true, onsubmit: (e) => { e.preventDefault(); G.busy(btn, async () => {
           if (label.value.trim().length < 3) throw new Error("Escribe cómo debe aparecer el nuevo poseedor.");
           const r = await sb.rpc("record_transfer", {
@@ -318,8 +316,8 @@
             p_event: "Transferida a " + label.value.trim() + ".",
           });
           if (r.error) throw new Error(r.error.message);
-          A.toast("Transferencia registrada. Ahora emite la nueva revisión del certificado.");
-          location.hash = "#obra=" + workSel.value;
+          A.toast("Transferencia registrada.");
+          await renderRegistry();
         }); } },
           h("div", { class: "row" }, field("Obra", workSel, "grow"), field("Fecha", date)),
           h("div", { class: "row" }, field("Nuevo poseedor (como aparecerá en público)", label, "grow"), field("Correo de su cuenta", email, "grow")),

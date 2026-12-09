@@ -11,8 +11,10 @@ comprobarlo en su navegador.
   medio de Envia.com) y registra la venta.
 - Cada comprador ve sus compras, el seguimiento del envío, sus obras y sus
   certificados en **Mi cuenta**.
-- El registro de propiedad (quién compró cada obra y a nombre de quién está su
-  certificado) se guarda en la base de datos y se puede consultar en **Registro**.
+- El certificado de autenticidad acredita que la obra es auténtica; no nombra al
+  dueño, así que no cambia cuando la obra se vende.
+- El registro de propiedad (quién compró cada obra y quién la tiene ahora) se
+  guarda aparte en la base de datos y se puede consultar en **Registro**.
 - El administrador sube obras, fotografías y versiones digitales, firma
   certificados y lleva los pedidos desde un panel en el mismo sitio.
 
@@ -167,6 +169,7 @@ En el panel, **Obras → Nueva obra**. El editor tiene seis pasos.
    su cuenta. Su huella va en el certificado.
 4. **Historia de propiedad.** Agrega la creación de la obra y notas como
    exposiciones o publicaciones. Las ventas y transferencias se agregan solas.
+   Es parte del registro de la galería, no del certificado.
 5. **Certificado.** Abre tu llave, pulsa **Preparar certificado**, revisa el
    borrador y pulsa **Firmar y emitir**. El servidor comprueba que lo firmado
    coincide con la obra, le asigna su código y QR, y sella su huella en Bitcoin.
@@ -193,8 +196,8 @@ revisión. Una obra con certificado desactualizado no se puede comprar.
    - el comprador queda como poseedor y se agrega la venta a la historia, con su
      nombre público si lo autorizó o como «Colección privada, ciudad»;
    - se genera la guía en Envia y se guarda el PDF.
-4. Tú emites la nueva revisión del certificado a nombre del comprador (el panel
-   te lo recuerda en el pedido), empacas, pegas la guía y entregas el paquete.
+4. Empacas la obra con su certificado, pegas la guía y entregas el paquete. El
+   certificado no se vuelve a firmar: sigue siendo el mismo.
 5. El comprador sigue el envío en **Mi cuenta**. El estado se actualiza al
    consultarlo, y el pedido pasa a **Entregado** cuando la paquetería lo reporta.
 
@@ -217,29 +220,36 @@ guía y su historial. Acciones según el estado:
 Cuando una obra cambia de manos fuera del sitio, en **Registro → Registrar una
 transferencia** escribe cómo debe aparecer el nuevo poseedor y, si tiene cuenta en
 el sitio, su correo (así verá la obra y su versión digital en su cuenta). Se
-agrega a la historia y el panel te lleva a la obra para emitir la nueva revisión
-del certificado a su nombre.
+agrega a la historia de la obra. El certificado no cambia.
 
 La misma pestaña muestra el poseedor actual de cada obra, su certificado vigente
 y el estado del sello en Bitcoin, y tiene un botón para revisar los sellos pendientes.
 
 ## El certificado
 
-Un certificado es un registro JSON con formato `ntrn.certificate/2` que contiene:
-artista, título, año, técnica, medidas, edición, descripción, la huella SHA-256 de
-cada fotografía, la de la versión digital, el poseedor, la historia de propiedad,
-la fecha, el número de revisión, la huella de la revisión que reemplaza y un
-código único de 16 caracteres.
+El certificado acredita la autenticidad de la obra. No es un título de propiedad
+ni nombra al dueño: acompaña a la obra aunque cambie de manos. El registro de
+propiedad lo lleva la galería aparte y la página del certificado lo muestra como
+información del registro, fuera de lo firmado.
+
+Es un registro JSON con formato `ntrn.certificate/3` que contiene: artista,
+título, año, técnica, medidas, edición, descripción, la huella SHA-256 de cada
+fotografía, la de la versión digital, la fecha, el número de revisión, la huella
+de la revisión que reemplaza y un código único de 16 caracteres.
 
 - **Firma.** Se firma en tu navegador con tu llave Ed25519 sobre
-  `ntrn.certificate/2` + salto de línea + el JSON canónico (llaves ordenadas,
+  `ntrn.certificate/3` + salto de línea + el JSON canónico (llaves ordenadas,
   sin espacios). El servidor rechaza la emisión si la firma no corresponde a la
   llave activa o si el borrador ya no coincide con la obra.
 - **Código y QR.** El QR apunta a `verify.html?c=código`. Esa página vuelve a
   comprobar la firma en el navegador de quien la abre, recalcula la huella de cada
   fotografía publicada y dice si el certificado es el vigente o fue reemplazado.
-- **Revisiones.** Cada cambio de dueño o de datos se emite como una revisión nueva
-  que enlaza con la anterior. Las anteriores siguen visibles como «reemplazadas».
+- **Revisiones.** Solo se emite una revisión nueva si cambian los datos de la obra
+  (ficha, fotografías, versión digital o el nombre del artista). Enlaza con la
+  anterior, y las anteriores siguen visibles como «reemplazadas».
+- **Formato anterior.** Los certificados firmados antes con `ntrn.certificate/2`
+  (que sí nombraban al poseedor) se siguen verificando. Para cambiar uno por el
+  formato nuevo, firma una nueva revisión desde la obra.
 - **Sello en Bitcoin.** La huella del certificado se envía a los calendarios
   públicos de OpenTimestamps y queda grabada en un bloque de Bitcoin en unas horas.
   Desde la página del certificado se descargan el archivo del certificado y la

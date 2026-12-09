@@ -160,7 +160,7 @@
       h("p", { class: "fine" },
         "Pagas en la página segura de Stripe; este sitio nunca ve los datos de tu tarjeta. ",
         "La obra queda apartada para ti mientras completas el pago (30 minutos). ",
-        "Al confirmarse el pago se genera la guía de envío y el certificado pasa a tu nombre. ",
+        "Al confirmarse el pago se genera la guía de envío. La obra llega con su certificado de autenticidad y queda registrada a tu nombre en tu cuenta. ",
         h("a", { href: "legal.html#terminos" }, "Términos de venta")));
   }
 

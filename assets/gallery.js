@@ -18,7 +18,7 @@
   G.add($("contact-body"), 
     h("p", { class: "lead" },
       "Las obras disponibles se compran aquí mismo: creas tu cuenta, eliges la dirección de envío y pagas con tarjeta. ",
-      "La pieza viaja asegurada dentro de México y el certificado queda a tu nombre."),
+      "La pieza viaja asegurada dentro de México con su certificado de autenticidad."),
     h("dl", { class: "facts" }, rows.map(([k, v]) => [h("dt", null, k), h("dd", null, v)])));
 
   const grid = $("grid");
